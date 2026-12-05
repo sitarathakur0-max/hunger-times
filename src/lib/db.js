@@ -5,7 +5,7 @@ const KEY = process.env.SUPABASE_SERVICE_KEY;
 export const hasDb = Boolean(URL && KEY);
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 
-const fromRow = (r) => ({ id: r.id, cat: r.cat, name: r.name, desc: r.descr, img: r.img, emoji: r.emoji, isNew: r.is_new, available: r.available, options: r.options });
+const fromRow = (r) => ({ id: r.id, cat: r.cat, name: r.name, desc: r.descr, img: r.img, emoji: r.emoji, isNew: r.is_new, available: r.available, options: r.options || [], sort: r.sort || 0 });
 const toRow = (i, sort = 0) => ({
   cat: i.cat, name: i.name, descr: i.desc || "", img: i.img || "", emoji: i.emoji || "",
   options: i.options || [], is_new: !!i.isNew, available: i.available !== false, sort,
@@ -13,24 +13,12 @@ const toRow = (i, sort = 0) => ({
 
 const seed = () => MENU.map((m) => ({ ...m, available: true }));
 
-// ✅ Naya Error Helper: Fetch ka error nikalne ka sahi tarika
-async function handleError(r) {
-  let msg = "Request failed";
-  try {
-    const errData = await r.json();
-    msg = errData.message || errData.error_description || errData.hint || errData.details || JSON.stringify(errData);
-  } catch {
-    msg = await e.message ().catch(() => r.statusText || "Unknown error");
-  }
-  throw new Error(msg);
-}
-
 // Public site ke liye: DB na ho ya khali ho to default menu dikhata hai
 export async function getItems() {
   if (!hasDb) return seed();
   try {
     const r = await fetch(`${URL}/rest/v1/items?select=*&order=sort.asc,created_at.asc`, { headers: H, cache: "no-store" });
-    if (!r.ok) await handleError(r); // ✅ Fix kiya gaya
+    if (!r.ok) throw new Error(await r.text());
     const rows = await r.json();
     return rows.length ? rows.map(fromRow) : seed();
   } catch (e) {
@@ -42,14 +30,14 @@ export async function getItems() {
 // Admin ke liye: sirf asli database rows
 export async function getDbItems() {
   const r = await fetch(`${URL}/rest/v1/items?select=*&order=sort.asc,created_at.asc`, { headers: H, cache: "no-store" });
-  if (!r.ok) await handleError(r); // ✅ Fix kiya gaya
+  if (!r.ok) throw new Error(await r.text());
   return (await r.json()).map(fromRow);
 }
 
-// ✅ Fix kiya gaya ok() function
-async function ok(r) { 
-  if (!r.ok) await handleError(r); 
-  return r; 
+async function ok(p) {
+  const r = await p;
+  if (!r.ok) throw new Error(await r.text());
+  return r;
 }
 
 export const createItem = (i) =>
