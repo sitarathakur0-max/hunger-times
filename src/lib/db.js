@@ -1,7 +1,7 @@
 import { MENU } from "./menu";
 
-const URL = process.env.SUPABASE_URL;
-const KEY = process.env.SUPABASE_SERVICE_KEY;
+const URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
 export const hasDb = Boolean(URL && KEY);
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 
@@ -50,12 +50,27 @@ export const seedItems = () =>
   ok(fetch(`${URL}/rest/v1/items`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(MENU.map((m, n) => toRow(m, n))) }));
 
 export async function uploadImage(file) {
-  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ext = ((file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")) || "jpg";
   const name = `${Date.now()}.${ext}`;
-  await ok(fetch(`${URL}/storage/v1/object/menu/${name}`, {
-    method: "POST",
-    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": file.type || "image/png", "x-upsert": "true" },
-    body: Buffer.from(await file.arrayBuffer()),
-  }));
-  return `${URL}/storage/v1/object/public/menu/${name}`;
+  const body = Buffer.from(await file.arrayBuffer());
+  const send = () =>
+    fetch(`${URL}/storage/v1/object/menu/${name}`, {
+      method: "POST",
+      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": file.type || "image/jpeg", "x-upsert": "true" },
+      body,
+    });
+  let r = await send();
+  if (!r.ok) {
+    const t = await r.text();
+    if (!/bucket not found/i.test(t) && r.status !== 404) throw new Error(t);
+    // bucket nahi bana tha to khud bana dete hain, phir dobara upload
+    await fetch(`${URL}/storage/v1/bucket`, { method: "POST", headers: H, body: JSON.stringify({ id: "menu", name: "menu", public: true }) });
+    r = await send();
+    if (!r.ok) throw new Error(await r.text());
+  }
+  // Photo hamari apni site ke raste se dikhegi, is liye bucket public ho ya na ho, chalegi
+  return `/api/img/${name}`;
 }
+
+export const fetchImage = (name) =>
+  fetch(`${URL}/storage/v1/object/menu/${encodeURIComponent(name)}`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });

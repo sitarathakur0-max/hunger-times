@@ -46,7 +46,12 @@ export const MENU = [
   { id: "k3", cat: "Drinks", name: "Mineral Water", desc: "Small or large bottle", img: "water.png", options: [{ label: "Small", price: 70 }, { label: "Large", price: 170 }] },
 ];
 
-export const imgSrc = (i) => (!i ? "/images/logo-mark.png" : i.startsWith("http") || i.startsWith("/") ? i : `/images/${i}`);
+export const imgSrc = (i) => {
+  if (!i) return "/images/logo-mark.png";
+  const m = i.match(/\/storage\/v1\/object\/public\/menu\/([^/?#]+)$/); // purane Supabase links bhi chal jayen
+  if (m) return `/api/img/${m[1]}`;
+  return i.startsWith("http") || i.startsWith("/") ? i : `/images/${i}`;
+};
 
 export function categoriesOf(items) {
   const set = [...new Set(items.map((i) => i.cat))];
